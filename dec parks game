@@ -1,0 +1,134 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeC Parks TCG</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#11131c;color:white;font-family:Arial,sans-serif}
+header{background:#1d2030;padding:24px;text-align:center;border-bottom:2px solid #d6a53c}
+h1{color:#e8bd59;margin:0}
+main{max-width:900px;margin:30px auto;padding:16px}
+.panel{background:#202437;padding:22px;border-radius:14px;margin-bottom:20px}
+input{width:100%;padding:13px;margin:7px 0;border-radius:8px;border:0}
+button{padding:12px 18px;margin:5px;border:0;border-radius:8px;background:#d6a53c;color:#171717;font-weight:bold;cursor:pointer}
+.card{background:#8c171d;border:3px solid #d6a53c;border-radius:14px;padding:22px;margin-top:18px}
+.stat{display:flex;justify-content:space-between;padding:7px;border-bottom:1px solid #ffffff44}
+.small{color:#bbb;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+<h1>DeC PARKS TCG</h1>
+<p>Il gioco di carte collezionabili dei parchi divertimento</p>
+</header>
+<main>
+<section class="panel">
+<h2>Accedi al gioco</h2>
+<input id="email" type="email" placeholder="La tua email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="register()">Registrati</button>
+<button onclick="login()">Accedi</button>
+<button onclick="logout()">Esci</button>
+<p id="message">Benvenuto su DeC Parks TCG!</p>
+</section>
+
+<section class="panel">
+<h2>La tua collezione</h2>
+<p>Le carte che sbloccherai con i codici dei video YouTube appariranno qui.</p>
+<div id="collection"></div>
+</section>
+
+<section class="panel">
+<h2>Sblocca una carta</h2>
+<input id="unlockCode" placeholder="Inserisci il codice segreto">
+<button onclick="redeem()">Sblocca carta</button>
+</section>
+
+<section class="panel">
+<h2>Le carte DeC Parks</h2>
+<div id="cards">Le carte saranno visualizzate qui.</div>
+</section>
+</main>
+
+<script>
+const SUPABASE_URL = "INSERISCI_QUI_URL_SUPABASE";
+const SUPABASE_ANON_KEY = "INSERISCI_QUI_CHIAVE_PUBBLICA";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY
+);
+
+async function register(){
+ const {error}=await db.auth.signUp({
+  email:document.getElementById('email').value,
+  password:document.getElementById('password').value
+ });
+ document.getElementById('message').textContent =
+ error ? error.message : "Registrazione completata! Controlla la tua email.";
+}
+
+async function login(){
+ const {error}=await db.auth.signInWithPassword({
+  email:document.getElementById('email').value,
+  password:document.getElementById('password').value
+ });
+ document.getElementById('message').textContent =
+ error ? error.message : "Accesso effettuato!";
+ if(!error) loadCollection();
+}
+
+async function logout(){
+ await db.auth.signOut();
+ document.getElementById('message').textContent="Hai effettuato la disconnessione.";
+ document.getElementById('collection').innerHTML="";
+}
+
+async function loadCollection(){
+ const {data:userData}=await db.auth.getUser();
+ if(!userData.user)return;
+ const {data,error}=await db.from('user_cards')
+  .select('cards(name,park,fun,intensity,immersion,originality,experience,score)')
+  .eq('user_id',userData.user.id);
+ if(error){
+  document.getElementById('collection').textContent=error.message;
+  return;
+ }
+ document.getElementById('collection').innerHTML=(data||[]).map(item=>{
+  const c=item.cards;
+  return c ? `<div class="card"><h3>${c.name}</h3><p>${c.park}</p><p>Punteggio: ${c.score}</p></div>` : '';
+ }).join('') || "Non hai ancora sbloccato carte.";
+}
+
+async function redeem(){
+ document.getElementById('message').textContent=
+ "La funzione di sblocco sarà attivata nel prossimo passaggio.";
+}
+
+async function loadCards(){
+ const {data,error}=await db.from('cards')
+ .select('name,park,fun,intensity,immersion,originality,experience,score');
+ if(error){
+  document.getElementById('cards').textContent=
+   "Configurazione del database in corso.";
+  return;
+ }
+ document.getElementById('cards').innerHTML=(data||[]).map(c=>
+ `<div class="card"><h3>${c.name}</h3><p>${c.park}</p>
+ <div class="stat"><span>Divertimento</span><b>${c.fun}/10</b></div>
+ <div class="stat"><span>Intensità</span><b>${c.intensity}/10</b></div>
+ <div class="stat"><span>Immersione</span><b>${c.immersion}/10</b></div>
+ <div class="stat"><span>Originalità</span><b>${c.originality}/10</b></div>
+ <div class="stat"><span>Esperienza</span><b>${c.experience}/10</b></div>
+ <h3>PUNTEGGIO ${c.score}</h3></div>`
+ ).join('');
+}
+
+loadCards();
+</script>
+</body>
+</html>

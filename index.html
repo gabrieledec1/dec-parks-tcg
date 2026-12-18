@@ -1,0 +1,297 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DeC Parks TCG</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #101018;
+      color: white;
+    }
+    header {
+      text-align: center;
+      padding: 28px 15px;
+      background: linear-gradient(120deg,#8b101b,#24102d);
+      border-bottom: 3px solid #e6b64b;
+    }
+    h1 { margin: 0; color: #ffd46b; }
+    header p { margin-bottom: 0; }
+    main { max-width: 900px; margin: auto; padding: 20px; }
+    section {
+      background: #1d1d29;
+      border: 1px solid #454052;
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    h2 { color: #ffd46b; margin-top: 0; }
+    input, button {
+      width: 100%;
+      padding: 12px;
+      margin: 6px 0;
+      border-radius: 7px;
+      border: 0;
+      font-size: 16px;
+    }
+    input { background: #fff; color: #111; }
+    button {
+      background: #c62838;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:hover { background: #e13b4c; }
+    .secondary { background: #51416c; }
+    .card {
+      border: 1px solid #b78a40;
+      background: linear-gradient(145deg,#55151d,#211426);
+      border-radius: 12px;
+      padding: 16px;
+      margin: 12px 0;
+    }
+    .card h3 { color: #ffd46b; margin-top: 0; }
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .stat {
+      background: #17131e;
+      padding: 9px;
+      border-radius: 6px;
+    }
+    .score {
+      color: #ffd46b;
+      font-size: 22px;
+      font-weight: bold;
+      margin-top: 12px;
+    }
+    #status { white-space: pre-wrap; color: #ffd46b; }
+    .hidden { display: none; }
+    .muted { color: #c3bdca; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>DeC PARKS TCG</h1>
+  <p>Colleziona le attrazioni. Sblocca le carte. Sfida gli altri fan.</p>
+</header>
+
+<main>
+  <section>
+    <h2>Account</h2>
+    <input id="email" type="email" placeholder="La tua email">
+    <input id="password" type="password" placeholder="La tua password">
+    <button id="register">Registrati</button>
+    <button id="login" class="secondary">Accedi</button>
+    <button id="logout" class="secondary hidden">Esci</button>
+    <p id="account" class="muted">Non hai ancora effettuato l'accesso.</p>
+  </section>
+
+  <section id="game" class="hidden">
+    <h2>Sblocca una carta</h2>
+    <p class="muted">Trova il codice segreto nei video di DeC Parks.</p>
+    <input id="code" placeholder="Inserisci il codice segreto">
+    <button id="redeem">Sblocca carta</button>
+  </section>
+
+  <section id="collection" class="hidden">
+    <h2>La mia collezione</h2>
+    <div id="cards">Caricamento...</div>
+  </section>
+
+  <section>
+    <h2>Come funziona</h2>
+    <p>1. Registrati o accedi al tuo account.</p>
+    <p>2. Guarda i video di DeC Parks e trova i codici segreti.</p>
+    <p>3. Inserisci il codice per sbloccare la carta.</p>
+    <p>4. Raccogli le carte nella tua collezione.</p>
+    <p>5. Preparati a sfidare gli altri collezionisti!</p>
+  </section>
+
+  <p id="status"></p>
+</main>
+
+<script>
+const SUPABASE_URL = "https://xbbhspatviauxmfgkijf.supabase.co";
+const SUPABASE_KEY = "sb_publishable_gvgAL9g2MHhC3PPtcukKYQ_Qs5hhdxp";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const $ = id => document.getElementById(id);
+let currentUser = null;
+
+function message(text) {
+  $("status").textContent = text;
+}
+
+async function refreshSession() {
+  const { data } = await db.auth.getSession();
+  currentUser = data.session?.user || null;
+  updateScreen();
+}
+
+function updateScreen() {
+  $("game").classList.toggle("hidden", !currentUser);
+  $("collection").classList.toggle("hidden", !currentUser);
+  $("logout").classList.toggle("hidden", !currentUser);
+  $("register").classList.toggle("hidden", !!currentUser);
+  $("login").classList.toggle("hidden", !!currentUser);
+  $("account").textContent = currentUser
+    ? "Accesso effettuato: " + currentUser.email
+    : "Non hai ancora effettuato l'accesso.";
+  if (currentUser) loadCollection();
+}
+
+$("register").onclick = async () => {
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  if (!email || password.length < 6) {
+    return message("Inserisci un'email e una password di almeno 6 caratteri.");
+  }
+  const { error } = await db.auth.signUp({ email, password });
+  if (error) return message(error.message);
+  message("Registrazione inviata! Se richiesto, conferma l'email e poi accedi.");
+};
+
+$("login").onclick = async () => {
+  const { data, error } = await db.auth.signInWithPassword({
+    email: $("email").value.trim(),
+    password: $("password").value
+  });
+  if (error) return message(error.message);
+  currentUser = data.user;
+  message("Accesso effettuato!");
+  updateScreen();
+};
+
+$("logout").onclick = async () => {
+  const { error } = await db.auth.signOut();
+  if (error) return message(error.message);
+  currentUser = null;
+  $("cards").innerHTML = "";
+  updateScreen();
+  message("Sei uscito dal tuo account.");
+};
+
+$("redeem").onclick = async () => {
+  const code = $("code").value.trim();
+  if (!code) return message("Inserisci un codice.");
+  const { data, error } = await db.rpc("redeem_card", {
+    p_code: code
+  });
+  if (error) return message(error.message);
+  $("code").value = "";
+  message("Carta sbloccata! È stata aggiunta alla tua collezione.");
+  await loadCollection();
+};
+
+async function loadCollection() {
+  if (!currentUser) return;
+
+  $("cards").textContent = "Caricamento delle carte...";
+
+  const { data: owned, error: ownedError } = await db
+    .from("user_cards")
+    .select("card_id")
+    .eq("user_id", currentUser.id);
+
+  if (ownedError) {
+    $("cards").textContent = ownedError.message;
+    return;
+  }
+
+  if (!owned || owned.length === 0) {
+    $("cards").innerHTML =
+      '<p class="muted">La tua collezione è vuota. Trova un codice nei video di DeC Parks!</p>';
+    return;
+  }
+
+  const ids = owned.map(item => item.card_id);
+
+  const { data: cards, error } = await db
+    .from("cards")
+    .select("id,name,park,image_url,youtube_url,fun,intensity,immersion,originality,experience,score")
+    .in("id", ids);
+
+  if (error) {
+    $("cards").textContent = error.message;
+    return;
+  }
+
+  $("cards").innerHTML = "";
+
+  cards.forEach(card => {
+    const element = document.createElement("article");
+    element.className = "card";
+
+    const title = document.createElement("h3");
+    title.textContent = card.name;
+
+    const park = document.createElement("p");
+    park.textContent = card.park;
+
+    element.append(title, park);
+
+    if (card.image_url) {
+      const img = document.createElement("img");
+      img.src = card.image_url;
+      img.alt = card.name;
+      img.style.width = "100%";
+      img.style.height = "auto";
+      img.style.objectFit = "contain";
+      element.append(img);
+    }
+
+    const stats = document.createElement("div");
+    stats.className = "stats";
+
+    [
+      ["Divertimento", card.fun],
+      ["Intensità", card.intensity],
+      ["Immersione", card.immersion],
+      ["Originalità", card.originality],
+      ["Esperienza", card.experience]
+    ].forEach(([name, value]) => {
+      const item = document.createElement("div");
+      item.className = "stat";
+      item.textContent = name + ": " + value + "/10";
+      stats.append(item);
+    });
+
+    const score = document.createElement("div");
+    score.className = "score";
+    score.textContent = "PUNTEGGIO " + card.score;
+
+    element.append(stats, score);
+
+    if (card.youtube_url) {
+      const link = document.createElement("a");
+      link.href = card.youtube_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Guarda il video";
+      link.style.color = "#ffd46b";
+      element.append(link);
+    }
+
+    $("cards").append(element);
+  });
+}
+
+db.auth.onAuthStateChange((_event, session) => {
+  currentUser = session?.user || null;
+  updateScreen();
+});
+
+refreshSession();
+</script>
+</body>
+</html>

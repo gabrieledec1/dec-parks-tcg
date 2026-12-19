@@ -85,8 +85,17 @@
     .page { display: none; }
     .page.active { display: block; }
     .profile-intro { color: #c3bdca; margin-top: -6px; }
-    .card-art { display: block; width: min(100%, 360px); height: auto; margin: 14px auto; border-radius: 12px; box-shadow: 0 8px 24px #0008; }
-    .card-missing { border: 1px dashed #b78a40; padding: 18px; border-radius: 10px; color: #c3bdca; }
+    .collection-count { color: #ffd46b; font-size: 18px; font-weight: bold; margin: 8px 0 18px; }
+    .card-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 14px; }
+    .gallery-card { min-width: 0; padding: 9px; border: 1px solid #6b5260; border-radius: 10px; background: #17131e; text-align: center; }
+    .gallery-thumb { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: contain; cursor: zoom-in; border-radius: 7px; }
+    .gallery-missing { aspect-ratio: 3 / 4; display: grid; place-items: center; color: #c3bdca; font-size: 12px; }
+    .youtube-link { display: inline-block; margin-top: 8px; color: #ffd46b; font-size: 13px; font-weight: bold; text-decoration: none; }
+    .youtube-link:hover { text-decoration: underline; }
+    .image-modal { display: none; position: fixed; inset: 0; z-index: 100; background: #000e; padding: 24px; align-items: center; justify-content: center; }
+    .image-modal.open { display: flex; }
+    .image-modal img { max-width: min(92vw, 620px); max-height: 82vh; object-fit: contain; border-radius: 10px; }
+    .modal-close { position: absolute; top: 14px; right: 18px; width: auto; padding: 10px 16px; background: #c62838; }
 
     .hidden { display: none; }
     .muted { color: #c3bdca; }
@@ -125,6 +134,7 @@
     <h2>Il mio profilo</h2>
     <p id="profileIntro" class="profile-intro"></p>
     <h2>La mia collezione</h2>
+    <p id="collectionCount" class="collection-count">Carte: —</p>
     <div id="cards">Caricamento...</div>
   </section>
 
@@ -152,6 +162,11 @@
 
   <p id="status"></p>
 </main>
+
+<div id="imageModal" class="image-modal" role="dialog" aria-modal="true" aria-label="Carta ingrandita">
+  <button id="closeImageModal" class="modal-close">✕ Chiudi</button>
+  <img id="enlargedCard" alt="Carta ingrandita">
+</div>
 
 <script>
 const SUPABASE_URL = "https://xbbhspatviauxmfgkijf.supabase.co";
@@ -266,10 +281,30 @@ async function loadAdminStats() {
 
 $("refreshUsersCount").onclick = loadAdminStats;
 
+function openCardImage(src, alt) {
+  $("enlargedCard").src = src;
+  $("enlargedCard").alt = alt;
+  $("imageModal").classList.add("open");
+}
+
+function closeCardImage() {
+  $("imageModal").classList.remove("open");
+  $("enlargedCard").src = "";
+}
+
+$("closeImageModal").onclick = closeCardImage;
+$("imageModal").onclick = event => {
+  if (event.target === $("imageModal")) closeCardImage();
+};
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") closeCardImage();
+});
+
 async function loadCollection() {
   if (!currentUser) return;
 
   $("cards").textContent = "Caricamento delle carte...";
+  $("collectionCount").textContent = "Carte: —";
 
   const { data: owned, error: ownedError } = await db
     .from("user_cards")
@@ -282,6 +317,7 @@ async function loadCollection() {
   }
 
   if (!owned || owned.length === 0) {
+    $("collectionCount").textContent = "Carte: 0";
     $("cards").innerHTML =
       '<p class="muted">La tua collezione è vuota. Trova un codice nei video di DeC Parks!</p>';
     return;
@@ -299,25 +335,42 @@ async function loadCollection() {
     return;
   }
 
+  $("collectionCount").textContent = "Carte: " + cards.length;
   $("cards").innerHTML = "";
+  const gallery = document.createElement("div");
+  gallery.className = "card-gallery";
 
   cards.forEach(card => {
     const element = document.createElement("article");
-    element.className = "card";
+    element.className = "gallery-card";
     if (card.image_url) {
       const img = document.createElement("img");
-      img.className = "card-art";
+      img.className = "gallery-thumb";
       img.src = card.image_url;
       img.alt = "Carta " + card.name + " - " + card.park;
+      img.loading = "lazy";
+      img.onclick = () => openCardImage(card.image_url, img.alt);
       element.append(img);
     } else {
       const missing = document.createElement("div");
-      missing.className = "card-missing";
-      missing.textContent = "La carta grafica di " + card.name + " non è ancora stata collegata.";
+      missing.className = "gallery-missing";
+      missing.textContent = "Immagine non disponibile";
       element.append(missing);
     }
-    $("cards").append(element);
+
+    if (card.youtube_url) {
+      const link = document.createElement("a");
+      link.className = "youtube-link";
+      link.href = card.youtube_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "▶ Guarda il video";
+      element.append(link);
+    }
+    gallery.append(element);
   });
+
+  $("cards").append(gallery);
 }
 
 db.auth.onAuthStateChange((_event, session) => {

@@ -209,7 +209,10 @@
 
 <div id="imageModal" class="image-modal" role="dialog" aria-modal="true" aria-label="Carta ingrandita">
   <button id="closeImageModal" class="modal-close">✕ Chiudi</button>
-  <img id="enlargedCard" alt="Carta ingrandita">
+  <div style="display:flex;flex-direction:column;align-items:center;gap:12px;max-height:90vh;">
+    <img id="enlargedCard" alt="Carta ingrandita">
+    <a id="modalYoutubeLink" class="youtube-link hidden" href="#" target="_blank" rel="noopener noreferrer">▶ Guarda il video</a>
+  </div>
 </div>
 
 <script>
@@ -460,9 +463,12 @@ async function loadAdminStats() {
 
 $("refreshUsersCount").onclick = loadAdminStats;
 
-function openCardImage(src, alt) {
+function openCardImage(src, alt, youtubeUrl) {
   $("enlargedCard").src = src;
   $("enlargedCard").alt = alt;
+  const videoLink = $("modalYoutubeLink");
+  videoLink.href = youtubeUrl || "#";
+  videoLink.classList.toggle("hidden", !youtubeUrl);
   $("imageModal").classList.add("open");
 }
 
@@ -530,7 +536,7 @@ async function loadCollection() {
       img.src = card.image_url;
       img.alt = "Carta " + card.name + " - " + card.park;
       img.loading = "lazy";
-      img.onclick = () => openCardImage(card.image_url, img.alt);
+      img.onclick = () => openCardImage(card.image_url, img.alt, card.youtube_url);
       element.append(img);
     } else {
       const missing = document.createElement("div");
@@ -549,15 +555,6 @@ async function loadCollection() {
     cardPark.textContent = card.park || "Parco non indicato";
     element.append(cardPark);
 
-    if (card.youtube_url) {
-      const link = document.createElement("a");
-      link.className = "youtube-link";
-      link.href = card.youtube_url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = "▶ Guarda il video";
-      element.append(link);
-    }
     gallery.append(element);
   });
 

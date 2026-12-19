@@ -114,17 +114,20 @@
     .category-stat .category-number { color: #ffd46b; font-size: 27px; font-weight: bold; margin: 7px 0 3px; }
     .category-stat .category-name { color: #ded8e5; font-size: 13px; }
     .stats-total { color: #ffd46b; font-size: 20px; font-weight: bold; margin: 10px 0; }
-    .portfolio-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .portfolio-form input, .portfolio-form select { min-width: 0; width: 100%; padding: 12px; margin: 6px 0; border-radius: 7px; border: 0; font-size: 16px; }
-    .portfolio-form select { background: #fff; color: #111; }
-    .portfolio-form button { grid-column: 1 / -1; }
     .portfolio-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 10px; margin: 14px 0 20px; }
     .portfolio-tile { background: linear-gradient(145deg,#292034,#17131e); border: 1px solid #51416c; border-radius: 10px; padding: 12px; text-align: center; }
     .portfolio-tile strong { display: block; color: #ffd46b; font-size: 25px; margin-bottom: 4px; }
-    .portfolio-category { margin: 18px 0; }
+    .portfolio-category { margin: 22px 0; }
     .portfolio-category h3 { color: #ffd46b; }
+    .portfolio-picker { display: grid; grid-template-columns: repeat(auto-fill,minmax(130px,1fr)); gap: 10px; margin: 12px 0; }
+    .portfolio-pick-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 9px; border: 1px solid #51416c; border-radius: 9px; background: #17131e; text-align: center; font-size: 13px; overflow-wrap: anywhere; cursor: pointer; }
+    .portfolio-pick-card input { width: auto; margin: 2px; accent-color: #c62838; }
+    .portfolio-pick-image { width: 100%; max-height: 150px; object-fit: contain; border-radius: 6px; }
+    .portfolio-pick-card span { color: #c3bdca; font-size: 12px; }
     .portfolio-entry { display: grid; grid-template-columns: 38px 1fr auto; align-items: center; gap: 9px; background: #17131e; border: 1px solid #51416c; border-radius: 9px; padding: 10px; margin: 7px 0; }
     .portfolio-rank { color: #ffd46b; font-weight: bold; text-align: center; }
+    .portfolio-entry-details { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .portfolio-entry-image { width: 48px; height: 62px; object-fit: contain; border-radius: 5px; background: #0e0d13; }
     .portfolio-entry-name { font-weight: bold; overflow-wrap: anywhere; }
     .portfolio-entry-sub { color: #c3bdca; font-size: 12px; margin-top: 3px; }
     .portfolio-actions { display: flex; gap: 4px; }
@@ -185,22 +188,13 @@
 
   <section id="portfolioPage" class="page">
     <h2>🏆 Il mio Portfolio</h2>
-    <p class="muted">Registra le attrazioni e i parchi che hai provato davvero. È completamente separato dalla tua collezione di carte.</p>
+    <p class="muted">Scegli le carte della tua collezione che rappresentano le attrazioni che hai provato. Puoi creare classifiche personali e riordinare le carte come preferisci.</p>
     <div id="portfolioStats" class="portfolio-stats"><p class="muted">Caricamento statistiche...</p></div>
     <div class="card">
-      <h3>Aggiungi un'esperienza</h3>
-      <div class="portfolio-form">
-        <select id="portfolioCategory" aria-label="Categoria">
-          <option value="coaster">🎢 Roller Coaster</option>
-          <option value="dark_ride">🏰 Dark Ride</option>
-          <option value="flat_ride">🎡 Flat Ride</option>
-          <option value="water_ride">💦 Attrazione acquatica</option>
-          <option value="park">🌳 Parco visitato</option>
-        </select>
-        <input id="portfolioName" type="text" maxlength="100" placeholder="Nome attrazione o parco">
-        <input id="portfolioPark" type="text" maxlength="100" placeholder="Parco (facoltativo per i parchi)">
-        <button id="addPortfolioEntry">Aggiungi al portfolio</button>
-      </div>
+      <h3>Aggiungi carte dalla tua collezione</h3>
+      <p class="muted">Qui trovi solo le carte che già possiedi. Quando aggiungi una nuova carta alla collezione, potrai inserirla anche nel Portfolio.</p>
+      <div id="portfolioAvailable" class="portfolio-available"><p class="muted">Caricamento carte...</p></div>
+      <button id="addPortfolioCards">Aggiungi le carte selezionate</button>
     </div>
     <div id="portfolioLists"><p class="muted">Le tue classifiche appariranno qui.</p></div>
     <button id="refreshPortfolio" class="secondary">Aggiorna portfolio</button>
@@ -495,49 +489,126 @@ const PORTFOLIO_CATEGORIES = [
   { id: "dark_ride", name: "Dark Ride", icon: "🏰" },
   { id: "flat_ride", name: "Flat Ride", icon: "🎡" },
   { id: "water_ride", name: "Attrazioni acquatiche", icon: "💦" },
-  { id: "park", name: "Parchi visitati", icon: "🌳" }
+  { id: "walkthrough", name: "Percorsi a piedi", icon: "🚶" },
+  { id: "interactive", name: "Interattive", icon: "🎯" },
+  { id: "transport", name: "Trasporti", icon: "🚂" },
+  { id: "show", name: "Spettacoli", icon: "🎭" },
+  { id: "other", name: "Altro", icon: "✨" }
 ];
+
+let portfolioOwnedCards = [];
+let portfolioEntries = [];
+
+async function getOwnedCardsForPortfolio() {
+  const { data: owned, error: ownedError } = await db
+    .from("user_cards").select("card_id").eq("user_id", currentUser.id);
+  if (ownedError) throw ownedError;
+  const ids = [...new Set((owned || []).map(item => item.card_id))];
+  if (!ids.length) return [];
+  const { data: cards, error } = await db.from("cards")
+    .select("id,name,park,image_url,category")
+    .in("id", ids);
+  if (error) throw error;
+  return cards || [];
+}
 
 async function loadPortfolio() {
   const stats = $("portfolioStats");
   const lists = $("portfolioLists");
+  const available = $("portfolioAvailable");
   stats.innerHTML = '<p class="muted">Caricamento...</p>';
   lists.innerHTML = "";
+  available.innerHTML = '<p class="muted">Caricamento carte...</p>';
   if (!currentUser) return;
-  const { data, error } = await db.from("user_portfolio")
-    .select("id,name,park,category,sort_order")
-    .eq("user_id", currentUser.id)
-    .order("category", { ascending: true })
-    .order("sort_order", { ascending: true });
-  if (error) {
-    stats.innerHTML = '<p class="muted">Portfolio non ancora configurato su Supabase. Segui le istruzioni per creare la tabella.</p>';
+
+  try {
+    const [ownedCardsResult, portfolioResult] = await Promise.all([
+      getOwnedCardsForPortfolio(),
+      db.from("user_portfolio_cards").select("id,card_id,sort_order")
+        .eq("user_id", currentUser.id).order("sort_order", { ascending: true })
+    ]);
+    if (portfolioResult.error) throw portfolioResult.error;
+
+    portfolioOwnedCards = ownedCardsResult;
+    const ownedById = new Map(portfolioOwnedCards.map(card => [String(card.id), card]));
+    portfolioEntries = (portfolioResult.data || [])
+      .map(entry => ({ ...entry, card: ownedById.get(String(entry.card_id)) }))
+      .filter(entry => entry.card);
+
+    const inPortfolio = new Set(portfolioEntries.map(entry => String(entry.card_id)));
+    const availableCards = portfolioOwnedCards.filter(card => !inPortfolio.has(String(card.id)));
+    renderPortfolioAvailable(availableCards);
+    renderPortfolioLists();
+  } catch (error) {
+    stats.innerHTML = '<p class="muted">Impossibile caricare il Portfolio.</p>';
+    available.innerHTML = '<p class="muted">Controlla la configurazione della tabella su Supabase.</p>';
     lists.innerHTML = '<p class="muted">Errore: ' + escapePortfolioText(error.message) + '</p>';
+  }
+}
+
+function renderPortfolioAvailable(cards) {
+  const container = $("portfolioAvailable");
+  container.innerHTML = "";
+  if (!cards.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = portfolioOwnedCards.length
+      ? "Hai già aggiunto al Portfolio tutte le carte della tua collezione."
+      : "La tua collezione è vuota. Prima devi ottenere una carta nel gioco.";
+    container.append(empty);
     return;
   }
-  const entries = data || [];
-  const counts = Object.fromEntries(PORTFOLIO_CATEGORIES.map(c => [c.id, entries.filter(e => e.category === c.id).length]));
+  const gallery = document.createElement("div");
+  gallery.className = "portfolio-picker";
+  cards.forEach(card => {
+    const label = document.createElement("label");
+    label.className = "portfolio-pick-card";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = card.id;
+    checkbox.className = "portfolio-card-checkbox";
+    const image = document.createElement("img");
+    image.alt = card.name || "Carta";
+    image.src = card.image_url || "";
+    image.className = "portfolio-pick-image";
+    image.style.display = card.image_url ? "block" : "none";
+    const title = document.createElement("strong");
+    title.textContent = card.name || "Carta senza nome";
+    const park = document.createElement("span");
+    park.textContent = card.park || "Parco non indicato";
+    label.append(checkbox);
+    if (card.image_url) label.append(image);
+    label.append(title, park);
+    gallery.append(label);
+  });
+  container.append(gallery);
+}
+
+function renderPortfolioLists() {
+  const stats = $("portfolioStats");
+  const lists = $("portfolioLists");
   stats.innerHTML = "";
-  PORTFOLIO_CATEGORIES.forEach(category => {
+  const coasterCount = portfolioEntries.filter(entry => entry.card.category === "coaster").length;
+  const total = portfolioEntries.length;
+  const parkCount = new Set(portfolioEntries.map(entry => entry.card.park).filter(Boolean)).size;
+  [
+    { number: coasterCount, label: "🎢 Coaster Count" },
+    { number: total, label: "🎴 Carte nel Portfolio" },
+    { number: parkCount, label: "🌳 Parchi rappresentati" }
+  ].forEach(item => {
     const tile = document.createElement("div");
     tile.className = "portfolio-tile";
     const number = document.createElement("strong");
-    number.textContent = counts[category.id];
+    number.textContent = item.number;
     const label = document.createElement("span");
-    label.textContent = category.icon + " " + category.name;
+    label.textContent = item.label;
     tile.append(number, label);
     stats.append(tile);
   });
-  const total = document.createElement("div");
-  total.className = "portfolio-tile";
-  const totalNumber = document.createElement("strong");
-  totalNumber.textContent = entries.length;
-  const totalLabel = document.createElement("span");
-  totalLabel.textContent = "Esperienze registrate";
-  total.append(totalNumber, totalLabel);
-  stats.append(total);
 
+  lists.innerHTML = "";
   PORTFOLIO_CATEGORIES.forEach(category => {
-    const group = entries.filter(entry => entry.category === category.id)
+    const group = portfolioEntries.filter(entry => entry.card.category === category.id)
       .sort((a, b) => Number(a.sort_order) - Number(b.sort_order));
     const section = document.createElement("div");
     section.className = "portfolio-category";
@@ -547,7 +618,7 @@ async function loadPortfolio() {
     if (!group.length) {
       const empty = document.createElement("p");
       empty.className = "muted";
-      empty.textContent = "Nessuna esperienza aggiunta.";
+      empty.textContent = "Nessuna carta in questa classifica.";
       section.append(empty);
     }
     group.forEach((entry, index) => {
@@ -557,85 +628,117 @@ async function loadPortfolio() {
       rank.className = "portfolio-rank";
       rank.textContent = "#" + (index + 1);
       const details = document.createElement("div");
+      details.className = "portfolio-entry-details";
+      if (entry.card.image_url) {
+        const image = document.createElement("img");
+        image.src = entry.card.image_url;
+        image.alt = entry.card.name || "Carta";
+        image.className = "portfolio-entry-image";
+        details.append(image);
+      }
+      const textWrap = document.createElement("div");
       const name = document.createElement("div");
       name.className = "portfolio-entry-name";
-      name.textContent = entry.name;
-      details.append(name);
-      if (entry.park && category.id !== "park") {
-        const park = document.createElement("div");
-        park.className = "portfolio-entry-sub";
-        park.textContent = entry.park;
-        details.append(park);
-      }
+      name.textContent = entry.card.name || "Carta senza nome";
+      const park = document.createElement("div");
+      park.className = "portfolio-entry-sub";
+      park.textContent = entry.card.park || "Parco non indicato";
+      textWrap.append(name, park);
+      details.append(textWrap);
       const actions = document.createElement("div");
       actions.className = "portfolio-actions";
       const up = document.createElement("button");
       up.type = "button"; up.textContent = "↑"; up.title = "Sposta in alto";
       up.disabled = index === 0;
-      up.onclick = () => movePortfolioEntry(group, index, -1);
+      up.onclick = () => movePortfolioCard(group, index, -1);
       const down = document.createElement("button");
       down.type = "button"; down.textContent = "↓"; down.title = "Sposta in basso";
       down.disabled = index === group.length - 1;
-      down.onclick = () => movePortfolioEntry(group, index, 1);
+      down.onclick = () => movePortfolioCard(group, index, 1);
       const remove = document.createElement("button");
-      remove.type = "button"; remove.textContent = "✕"; remove.title = "Rimuovi";
+      remove.type = "button"; remove.textContent = "✕"; remove.title = "Rimuovi dal Portfolio";
       remove.className = "secondary";
-      remove.onclick = () => deletePortfolioEntry(entry.id);
+      remove.onclick = () => removePortfolioCard(entry.id);
       actions.append(up, down, remove);
       row.append(rank, details, actions);
       section.append(row);
     });
     lists.append(section);
   });
+
+  const parks = [...new Set(portfolioEntries.map(entry => entry.card.park).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "it"));
+  const parkSection = document.createElement("div");
+  parkSection.className = "portfolio-category";
+  const parkHeading = document.createElement("h3");
+  parkHeading.textContent = "🌳 Parchi presenti nel Portfolio (" + parks.length + ")";
+  parkSection.append(parkHeading);
+  if (!parks.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "Nessun parco ancora rappresentato.";
+    parkSection.append(empty);
+  } else {
+    parks.forEach((park, index) => {
+      const row = document.createElement("div");
+      row.className = "portfolio-entry";
+      const rank = document.createElement("div");
+      rank.className = "portfolio-rank";
+      rank.textContent = "#" + (index + 1);
+      const name = document.createElement("div");
+      name.className = "portfolio-entry-name";
+      name.textContent = park;
+      const count = document.createElement("div");
+      count.className = "portfolio-entry-sub";
+      count.textContent = portfolioEntries.filter(entry => entry.card.park === park).length + " carte";
+      row.append(rank, name, count);
+      parkSection.append(row);
+    });
+  }
+  lists.append(parkSection);
 }
 
 function escapePortfolioText(value) {
   return String(value).replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 }
 
-$("addPortfolioEntry").onclick = async () => {
-  if (!currentUser) return message("Accedi per usare il portfolio.");
-  const category = $("portfolioCategory").value;
-  const name = $("portfolioName").value.trim();
-  const park = $("portfolioPark").value.trim();
-  if (!name) return message("Inserisci il nome dell'attrazione o del parco.");
-  const { data: existing, error: readError } = await db.from("user_portfolio")
-    .select("sort_order").eq("user_id", currentUser.id).eq("category", category)
-    .order("sort_order", { ascending: false }).limit(1);
-  if (readError) return message("Errore portfolio: " + readError.message);
-  const nextOrder = existing?.length ? Number(existing[0].sort_order) + 1 : 1;
-  const { error } = await db.from("user_portfolio").insert({
-    user_id: currentUser.id, name, park: category === "park" ? null : (park || null),
-    category, sort_order: nextOrder
-  });
-  if (error) return message("Non è stato possibile aggiungere l'esperienza: " + error.message);
-  $("portfolioName").value = "";
-  $("portfolioPark").value = "";
-  message("Esperienza aggiunta al tuo portfolio!");
+$("addPortfolioCards").onclick = async () => {
+  if (!currentUser) return message("Accedi per usare il Portfolio.");
+  const selected = [...document.querySelectorAll(".portfolio-card-checkbox:checked")].map(input => Number(input.value));
+  if (!selected.length) return message("Seleziona almeno una carta da aggiungere.");
+  const maxOrder = portfolioEntries.reduce((max, entry) => Math.max(max, Number(entry.sort_order) || 0), 0);
+  const rows = selected.map((cardId, index) => ({
+    user_id: currentUser.id, card_id: cardId, sort_order: maxOrder + index + 1
+  }));
+  const { error } = await db.from("user_portfolio_cards").insert(rows);
+  if (error) return message("Non è stato possibile aggiungere le carte: " + error.message);
+  message(selected.length + (selected.length === 1 ? " carta aggiunta al Portfolio!" : " carte aggiunte al Portfolio!"));
   await loadPortfolio();
 };
 
-async function movePortfolioEntry(group, index, direction) {
+async function movePortfolioCard(group, index, direction) {
   const current = group[index];
   const target = group[index + direction];
   if (!current || !target) return;
-  const { error: firstError } = await db.from("user_portfolio").update({ sort_order: -1 })
+  const updates = [
+    db.from("user_portfolio_cards").update({ sort_order: -1 }).eq("id", current.id).eq("user_id", currentUser.id),
+    db.from("user_portfolio_cards").update({ sort_order: current.sort_order }).eq("id", target.id).eq("user_id", currentUser.id)
+  ];
+  const first = await updates[0];
+  if (first.error) return message("Errore durante il riordino: " + first.error.message);
+  const second = await updates[1];
+  if (second.error) return message("Errore durante il riordino: " + second.error.message);
+  const third = await db.from("user_portfolio_cards").update({ sort_order: target.sort_order })
     .eq("id", current.id).eq("user_id", currentUser.id);
-  if (firstError) return message("Errore durante il riordino: " + firstError.message);
-  const { error: secondError } = await db.from("user_portfolio").update({ sort_order: current.sort_order })
-    .eq("id", target.id).eq("user_id", currentUser.id);
-  if (secondError) return message("Errore durante il riordino: " + secondError.message);
-  const { error: thirdError } = await db.from("user_portfolio").update({ sort_order: target.sort_order })
-    .eq("id", current.id).eq("user_id", currentUser.id);
-  if (thirdError) return message("Errore durante il riordino: " + thirdError.message);
+  if (third.error) return message("Errore durante il riordino: " + third.error.message);
   await loadPortfolio();
 }
 
-async function deletePortfolioEntry(id) {
-  if (!confirm("Vuoi rimuovere questa esperienza dal portfolio?")) return;
-  const { error } = await db.from("user_portfolio").delete().eq("id", id).eq("user_id", currentUser.id);
-  if (error) return message("Non è stato possibile rimuovere l'esperienza: " + error.message);
-  message("Esperienza rimossa.");
+async function removePortfolioCard(id) {
+  if (!confirm("Vuoi rimuovere questa carta dal Portfolio? La carta resterà nella tua collezione.")) return;
+  const { error } = await db.from("user_portfolio_cards").delete().eq("id", id).eq("user_id", currentUser.id);
+  if (error) return message("Non è stato possibile rimuovere la carta: " + error.message);
+  message("Carta rimossa dal Portfolio. È ancora nella tua collezione.");
   await loadPortfolio();
 }
 

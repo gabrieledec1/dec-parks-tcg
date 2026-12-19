@@ -108,6 +108,12 @@
     .leaderboard-rank { color: #ffd46b; font-weight: bold; text-align: center; font-size: 18px; }
     .leaderboard-name { font-weight: bold; overflow-wrap: anywhere; }
     .leaderboard-count { color: #ffd46b; font-weight: bold; white-space: nowrap; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); gap: 12px; margin-top: 16px; }
+    .category-stat { background: linear-gradient(145deg,#292034,#17131e); border: 1px solid #51416c; border-radius: 12px; padding: 15px; text-align: center; }
+    .category-stat .category-icon { font-size: 25px; }
+    .category-stat .category-number { color: #ffd46b; font-size: 27px; font-weight: bold; margin: 7px 0 3px; }
+    .category-stat .category-name { color: #ded8e5; font-size: 13px; }
+    .stats-total { color: #ffd46b; font-size: 20px; font-weight: bold; margin: 10px 0; }
   </style>
 </head>
 <body>
@@ -123,6 +129,7 @@
       <button data-page="profile">👤 Il mio profilo</button>
       <button data-page="settings">⚙️ Impostazioni</button>
       <button data-page="leaderboard">🏆 Classifica</button>
+      <button data-page="statistics">📊 Statistiche</button>
       <button data-page="unlock">🎴 Sblocca una carta</button>
       <button data-page="challenges">⚔️ Sfida gli amici</button>
       <button data-page="admin" id="adminMenuButton" class="hidden">🛠️ Amministrazione</button>
@@ -157,6 +164,15 @@
       <input id="nicknameInput" type="text" maxlength="20" placeholder="Es. CoasterFan99" autocomplete="nickname">
       <button id="saveNickname">Salva nickname</button>
     </div>
+  </section>
+
+  <section id="statisticsPage" class="page">
+    <h2>📊 Le mie statistiche</h2>
+    <p class="muted">Scopri quante attrazioni hai collezionato in ogni categoria.</p>
+    <p id="statsTotal" class="stats-total">Carte classificate: —</p>
+    <div id="categoryStats" class="stats-grid"><p class="muted">Caricamento statistiche...</p></div>
+    <p id="statsUnclassified" class="muted"></p>
+    <button id="refreshStatistics" class="secondary">Aggiorna statistiche</button>
   </section>
 
   <section id="leaderboardPage" class="page">
@@ -216,11 +232,12 @@ async function refreshSession() {
 }
 
 function showPage(page) {
-  ["profile", "settings", "leaderboard", "unlock", "challenges", "admin"].forEach(name => {
+  ["profile", "settings", "leaderboard", "statistics", "unlock", "challenges", "admin"].forEach(name => {
     $(name + "Page").classList.toggle("active", name === page);
   });
   if (page === "admin") loadAdminStats();
   if (page === "leaderboard") loadLeaderboard();
+  if (page === "statistics") loadStatistics();
   $("menuPanel").classList.remove("open");
   $("menuToggle").setAttribute("aria-expanded", "false");
 }
@@ -245,7 +262,7 @@ function updateScreen() {
     showPage("profile");
     loadCollection();
   } else {
-    ["profilePage", "settingsPage", "leaderboardPage", "unlockPage", "challengesPage", "adminPage"].forEach(id => $(id).classList.remove("active"));
+    ["profilePage", "settingsPage", "leaderboardPage", "statisticsPage", "unlockPage", "challengesPage", "adminPage"].forEach(id => $(id).classList.remove("active"));
     $("adminMenuButton").classList.add("hidden");
     $("menuPanel").classList.remove("open");
   }
@@ -346,6 +363,88 @@ async function loadLeaderboard() {
 }
 
 $("refreshLeaderboard").onclick = loadLeaderboard;
+
+const CARD_CATEGORIES = [
+  { id: "coaster", name: "Coaster", icon: "🎢" },
+  { id: "dark_ride", name: "Dark Ride", icon: "🏰" },
+  { id: "flat_ride", name: "Flat Ride", icon: "🎡" },
+  { id: "water_ride", name: "Attrazioni acquatiche", icon: "💦" },
+  { id: "walkthrough", name: "Percorsi a piedi", icon: "🚶" },
+  { id: "interactive", name: "Interattive", icon: "🎯" },
+  { id: "transport", name: "Trasporti", icon: "🚂" },
+  { id: "show", name: "Spettacoli", icon: "🎭" },
+  { id: "other", name: "Altro", icon: "✨" }
+];
+
+async function loadStatistics() {
+  const grid = $("categoryStats");
+  grid.innerHTML = '<p class="muted">Caricamento statistiche...</p>';
+  $("statsTotal").textContent = "Carte classificate: —";
+  $("statsUnclassified").textContent = "";
+  if (!currentUser) return;
+
+  const { data: owned, error: ownedError } = await db
+    .from("user_cards")
+    .select("card_id")
+    .eq("user_id", currentUser.id);
+
+  if (ownedError) {
+    grid.innerHTML = '<p class="muted">Impossibile caricare la collezione.</p>';
+    message("Errore statistiche: " + ownedError.message);
+    return;
+  }
+  const ids = [...new Set((owned || []).map(item => item.card_id))];
+  if (!ids.length) {
+    $("statsTotal").textContent = "Carte classificate: 0";
+    grid.innerHTML = '<p class="muted">Non hai ancora carte in collezione.</p>';
+    return;
+  }
+
+  const { data: cards, error } = await db
+    .from("cards")
+    .select("id,category")
+    .in("id", ids);
+
+  if (error) {
+    grid.innerHTML = '<p class="muted">Per attivare le statistiche, aggiungi prima la colonna category alla tabella cards su Supabase.</p>';
+    message("Statistiche non disponibili: " + error.message);
+    return;
+  }
+
+  const counts = Object.fromEntries(CARD_CATEGORIES.map(category => [category.id, 0]));
+  let unclassified = 0;
+  (cards || []).forEach(card => {
+    const category = CARD_CATEGORIES.find(item => item.id === card.category);
+    if (category) counts[category.id]++;
+    else unclassified++;
+  });
+
+  const classifiedTotal = Object.values(counts).reduce((sum, value) => sum + value, 0);
+  $("statsTotal").textContent = "Carte classificate: " + classifiedTotal;
+  grid.innerHTML = "";
+  CARD_CATEGORIES.forEach(category => {
+    const tile = document.createElement("div");
+    tile.className = "category-stat";
+    const icon = document.createElement("div");
+    icon.className = "category-icon";
+    icon.textContent = category.icon;
+    const number = document.createElement("div");
+    number.className = "category-number";
+    number.textContent = counts[category.id];
+    const name = document.createElement("div");
+    name.className = "category-name";
+    name.textContent = category.name;
+    tile.append(icon, number, name);
+    grid.append(tile);
+  });
+  if (unclassified) {
+    $("statsUnclassified").textContent = unclassified + (unclassified === 1
+      ? " carta non ancora classificata."
+      : " carte non ancora classificate.");
+  }
+}
+
+$("refreshStatistics").onclick = loadStatistics;
 
 async function loadAdminStats() {
   if (!currentUser || currentUser.email?.toLowerCase() !== "gabrieledec94@gmail.com") return;

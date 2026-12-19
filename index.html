@@ -114,6 +114,22 @@
     .category-stat .category-number { color: #ffd46b; font-size: 27px; font-weight: bold; margin: 7px 0 3px; }
     .category-stat .category-name { color: #ded8e5; font-size: 13px; }
     .stats-total { color: #ffd46b; font-size: 20px; font-weight: bold; margin: 10px 0; }
+    .portfolio-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .portfolio-form input, .portfolio-form select { min-width: 0; width: 100%; padding: 12px; margin: 6px 0; border-radius: 7px; border: 0; font-size: 16px; }
+    .portfolio-form select { background: #fff; color: #111; }
+    .portfolio-form button { grid-column: 1 / -1; }
+    .portfolio-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 10px; margin: 14px 0 20px; }
+    .portfolio-tile { background: linear-gradient(145deg,#292034,#17131e); border: 1px solid #51416c; border-radius: 10px; padding: 12px; text-align: center; }
+    .portfolio-tile strong { display: block; color: #ffd46b; font-size: 25px; margin-bottom: 4px; }
+    .portfolio-category { margin: 18px 0; }
+    .portfolio-category h3 { color: #ffd46b; }
+    .portfolio-entry { display: grid; grid-template-columns: 38px 1fr auto; align-items: center; gap: 9px; background: #17131e; border: 1px solid #51416c; border-radius: 9px; padding: 10px; margin: 7px 0; }
+    .portfolio-rank { color: #ffd46b; font-weight: bold; text-align: center; }
+    .portfolio-entry-name { font-weight: bold; overflow-wrap: anywhere; }
+    .portfolio-entry-sub { color: #c3bdca; font-size: 12px; margin-top: 3px; }
+    .portfolio-actions { display: flex; gap: 4px; }
+    .portfolio-actions button { width: auto; margin: 0; padding: 7px 9px; font-size: 13px; }
+    @media (max-width: 520px) { .portfolio-form { grid-template-columns: 1fr; } .portfolio-entry { grid-template-columns: 30px 1fr; } .portfolio-actions { grid-column: 2; } }
   </style>
 </head>
 <body>
@@ -130,6 +146,7 @@
       <button data-page="settings">⚙️ Impostazioni</button>
       <button data-page="leaderboard">🏆 Classifica</button>
       <button data-page="statistics">📊 Statistiche</button>
+      <button data-page="portfolio">🏆 Il mio Portfolio</button>
       <button data-page="unlock">🎴 Sblocca una carta</button>
       <button data-page="challenges">⚔️ Sfida gli amici</button>
       <button data-page="admin" id="adminMenuButton" class="hidden">🛠️ Amministrazione</button>
@@ -164,6 +181,29 @@
       <input id="nicknameInput" type="text" maxlength="20" placeholder="Es. CoasterFan99" autocomplete="nickname">
       <button id="saveNickname">Salva nickname</button>
     </div>
+  </section>
+
+  <section id="portfolioPage" class="page">
+    <h2>🏆 Il mio Portfolio</h2>
+    <p class="muted">Registra le attrazioni e i parchi che hai provato davvero. È completamente separato dalla tua collezione di carte.</p>
+    <div id="portfolioStats" class="portfolio-stats"><p class="muted">Caricamento statistiche...</p></div>
+    <div class="card">
+      <h3>Aggiungi un'esperienza</h3>
+      <div class="portfolio-form">
+        <select id="portfolioCategory" aria-label="Categoria">
+          <option value="coaster">🎢 Roller Coaster</option>
+          <option value="dark_ride">🏰 Dark Ride</option>
+          <option value="flat_ride">🎡 Flat Ride</option>
+          <option value="water_ride">💦 Attrazione acquatica</option>
+          <option value="park">🌳 Parco visitato</option>
+        </select>
+        <input id="portfolioName" type="text" maxlength="100" placeholder="Nome attrazione o parco">
+        <input id="portfolioPark" type="text" maxlength="100" placeholder="Parco (facoltativo per i parchi)">
+        <button id="addPortfolioEntry">Aggiungi al portfolio</button>
+      </div>
+    </div>
+    <div id="portfolioLists"><p class="muted">Le tue classifiche appariranno qui.</p></div>
+    <button id="refreshPortfolio" class="secondary">Aggiorna portfolio</button>
   </section>
 
   <section id="statisticsPage" class="page">
@@ -235,12 +275,13 @@ async function refreshSession() {
 }
 
 function showPage(page) {
-  ["profile", "settings", "leaderboard", "statistics", "unlock", "challenges", "admin"].forEach(name => {
+  ["profile", "settings", "leaderboard", "statistics", "portfolio", "unlock", "challenges", "admin"].forEach(name => {
     $(name + "Page").classList.toggle("active", name === page);
   });
   if (page === "admin") loadAdminStats();
   if (page === "leaderboard") loadLeaderboard();
   if (page === "statistics") loadStatistics();
+  if (page === "portfolio") loadPortfolio();
   $("menuPanel").classList.remove("open");
   $("menuToggle").setAttribute("aria-expanded", "false");
 }
@@ -265,7 +306,7 @@ function updateScreen() {
     showPage("profile");
     loadCollection();
   } else {
-    ["profilePage", "settingsPage", "leaderboardPage", "statisticsPage", "unlockPage", "challengesPage", "adminPage"].forEach(id => $(id).classList.remove("active"));
+    ["profilePage", "settingsPage", "leaderboardPage", "statisticsPage", "portfolioPage", "unlockPage", "challengesPage", "adminPage"].forEach(id => $(id).classList.remove("active"));
     $("adminMenuButton").classList.add("hidden");
     $("menuPanel").classList.remove("open");
   }
@@ -448,6 +489,157 @@ async function loadStatistics() {
 }
 
 $("refreshStatistics").onclick = loadStatistics;
+
+const PORTFOLIO_CATEGORIES = [
+  { id: "coaster", name: "Roller Coaster", icon: "🎢" },
+  { id: "dark_ride", name: "Dark Ride", icon: "🏰" },
+  { id: "flat_ride", name: "Flat Ride", icon: "🎡" },
+  { id: "water_ride", name: "Attrazioni acquatiche", icon: "💦" },
+  { id: "park", name: "Parchi visitati", icon: "🌳" }
+];
+
+async function loadPortfolio() {
+  const stats = $("portfolioStats");
+  const lists = $("portfolioLists");
+  stats.innerHTML = '<p class="muted">Caricamento...</p>';
+  lists.innerHTML = "";
+  if (!currentUser) return;
+  const { data, error } = await db.from("user_portfolio")
+    .select("id,name,park,category,sort_order")
+    .eq("user_id", currentUser.id)
+    .order("category", { ascending: true })
+    .order("sort_order", { ascending: true });
+  if (error) {
+    stats.innerHTML = '<p class="muted">Portfolio non ancora configurato su Supabase. Segui le istruzioni per creare la tabella.</p>';
+    lists.innerHTML = '<p class="muted">Errore: ' + escapePortfolioText(error.message) + '</p>';
+    return;
+  }
+  const entries = data || [];
+  const counts = Object.fromEntries(PORTFOLIO_CATEGORIES.map(c => [c.id, entries.filter(e => e.category === c.id).length]));
+  stats.innerHTML = "";
+  PORTFOLIO_CATEGORIES.forEach(category => {
+    const tile = document.createElement("div");
+    tile.className = "portfolio-tile";
+    const number = document.createElement("strong");
+    number.textContent = counts[category.id];
+    const label = document.createElement("span");
+    label.textContent = category.icon + " " + category.name;
+    tile.append(number, label);
+    stats.append(tile);
+  });
+  const total = document.createElement("div");
+  total.className = "portfolio-tile";
+  const totalNumber = document.createElement("strong");
+  totalNumber.textContent = entries.length;
+  const totalLabel = document.createElement("span");
+  totalLabel.textContent = "Esperienze registrate";
+  total.append(totalNumber, totalLabel);
+  stats.append(total);
+
+  PORTFOLIO_CATEGORIES.forEach(category => {
+    const group = entries.filter(entry => entry.category === category.id)
+      .sort((a, b) => Number(a.sort_order) - Number(b.sort_order));
+    const section = document.createElement("div");
+    section.className = "portfolio-category";
+    const heading = document.createElement("h3");
+    heading.textContent = category.icon + " " + category.name + " (" + group.length + ")";
+    section.append(heading);
+    if (!group.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "Nessuna esperienza aggiunta.";
+      section.append(empty);
+    }
+    group.forEach((entry, index) => {
+      const row = document.createElement("div");
+      row.className = "portfolio-entry";
+      const rank = document.createElement("div");
+      rank.className = "portfolio-rank";
+      rank.textContent = "#" + (index + 1);
+      const details = document.createElement("div");
+      const name = document.createElement("div");
+      name.className = "portfolio-entry-name";
+      name.textContent = entry.name;
+      details.append(name);
+      if (entry.park && category.id !== "park") {
+        const park = document.createElement("div");
+        park.className = "portfolio-entry-sub";
+        park.textContent = entry.park;
+        details.append(park);
+      }
+      const actions = document.createElement("div");
+      actions.className = "portfolio-actions";
+      const up = document.createElement("button");
+      up.type = "button"; up.textContent = "↑"; up.title = "Sposta in alto";
+      up.disabled = index === 0;
+      up.onclick = () => movePortfolioEntry(group, index, -1);
+      const down = document.createElement("button");
+      down.type = "button"; down.textContent = "↓"; down.title = "Sposta in basso";
+      down.disabled = index === group.length - 1;
+      down.onclick = () => movePortfolioEntry(group, index, 1);
+      const remove = document.createElement("button");
+      remove.type = "button"; remove.textContent = "✕"; remove.title = "Rimuovi";
+      remove.className = "secondary";
+      remove.onclick = () => deletePortfolioEntry(entry.id);
+      actions.append(up, down, remove);
+      row.append(rank, details, actions);
+      section.append(row);
+    });
+    lists.append(section);
+  });
+}
+
+function escapePortfolioText(value) {
+  return String(value).replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+}
+
+$("addPortfolioEntry").onclick = async () => {
+  if (!currentUser) return message("Accedi per usare il portfolio.");
+  const category = $("portfolioCategory").value;
+  const name = $("portfolioName").value.trim();
+  const park = $("portfolioPark").value.trim();
+  if (!name) return message("Inserisci il nome dell'attrazione o del parco.");
+  const { data: existing, error: readError } = await db.from("user_portfolio")
+    .select("sort_order").eq("user_id", currentUser.id).eq("category", category)
+    .order("sort_order", { ascending: false }).limit(1);
+  if (readError) return message("Errore portfolio: " + readError.message);
+  const nextOrder = existing?.length ? Number(existing[0].sort_order) + 1 : 1;
+  const { error } = await db.from("user_portfolio").insert({
+    user_id: currentUser.id, name, park: category === "park" ? null : (park || null),
+    category, sort_order: nextOrder
+  });
+  if (error) return message("Non è stato possibile aggiungere l'esperienza: " + error.message);
+  $("portfolioName").value = "";
+  $("portfolioPark").value = "";
+  message("Esperienza aggiunta al tuo portfolio!");
+  await loadPortfolio();
+};
+
+async function movePortfolioEntry(group, index, direction) {
+  const current = group[index];
+  const target = group[index + direction];
+  if (!current || !target) return;
+  const { error: firstError } = await db.from("user_portfolio").update({ sort_order: -1 })
+    .eq("id", current.id).eq("user_id", currentUser.id);
+  if (firstError) return message("Errore durante il riordino: " + firstError.message);
+  const { error: secondError } = await db.from("user_portfolio").update({ sort_order: current.sort_order })
+    .eq("id", target.id).eq("user_id", currentUser.id);
+  if (secondError) return message("Errore durante il riordino: " + secondError.message);
+  const { error: thirdError } = await db.from("user_portfolio").update({ sort_order: target.sort_order })
+    .eq("id", current.id).eq("user_id", currentUser.id);
+  if (thirdError) return message("Errore durante il riordino: " + thirdError.message);
+  await loadPortfolio();
+}
+
+async function deletePortfolioEntry(id) {
+  if (!confirm("Vuoi rimuovere questa esperienza dal portfolio?")) return;
+  const { error } = await db.from("user_portfolio").delete().eq("id", id).eq("user_id", currentUser.id);
+  if (error) return message("Non è stato possibile rimuovere l'esperienza: " + error.message);
+  message("Esperienza rimossa.");
+  await loadPortfolio();
+}
+
+$("refreshPortfolio").onclick = loadPortfolio;
 
 async function loadAdminStats() {
   if (!currentUser || currentUser.email?.toLowerCase() !== "gabrieledec94@gmail.com") return;

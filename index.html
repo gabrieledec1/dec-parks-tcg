@@ -133,6 +133,12 @@
   <section id="profilePage" class="page">
     <h2>Il mio profilo</h2>
     <p id="profileIntro" class="profile-intro"></p>
+    <div class="card" style="margin-top:12px">
+      <h3>Il tuo nickname</h3>
+      <p class="muted">Scegli come vuoi apparire nel gioco. La tua email resterà privata.</p>
+      <input id="nicknameInput" type="text" maxlength="20" placeholder="Es. CoasterFan99" autocomplete="nickname">
+      <button id="saveNickname">Salva nickname</button>
+    </div>
     <h2>La mia collezione</h2>
     <p id="collectionCount" class="collection-count">Carte: —</p>
     <div id="cards">Caricamento...</div>
@@ -203,7 +209,13 @@ function updateScreen() {
   $("account").textContent = loggedIn
     ? "Accesso effettuato: " + currentUser.email
     : "Non hai ancora effettuato l'accesso.";
-  $("profileIntro").textContent = loggedIn ? "Benvenuto, " + currentUser.email : "";
+  const nickname = currentUser?.user_metadata?.nickname || "";
+  $("profileIntro").textContent = loggedIn
+    ? (nickname ? "Benvenuto, " + nickname : "Benvenuto! Scegli il tuo nickname qui sotto.")
+    : "";
+  if (loggedIn && $("nicknameInput") && document.activeElement !== $("nicknameInput")) {
+    $("nicknameInput").value = nickname;
+  }
   const isAdmin = loggedIn && currentUser.email?.toLowerCase() === "gabrieledec94@gmail.com";
   $("adminMenuButton").classList.toggle("hidden", !isAdmin);
   if (loggedIn) {
@@ -244,6 +256,18 @@ $("login").onclick = async () => {
   currentUser = data.user;
   message("Accesso effettuato!");
   updateScreen();
+};
+
+$("saveNickname").onclick = async () => {
+  if (!currentUser) return;
+  const nickname = $("nicknameInput").value.trim();
+  if (nickname.length < 3) return message("Il nickname deve contenere almeno 3 caratteri.");
+  if (nickname.length > 20) return message("Il nickname può contenere al massimo 20 caratteri.");
+  const { data, error } = await db.auth.updateUser({ data: { nickname } });
+  if (error) return message("Non è stato possibile salvare il nickname: " + error.message);
+  currentUser = data.user;
+  updateScreen();
+  message("Nickname salvato!");
 };
 
 $("logout").onclick = async () => {

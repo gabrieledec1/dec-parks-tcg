@@ -99,6 +99,11 @@
 
     .hidden { display: none; }
     .muted { color: #c3bdca; }
+    .leaderboard-list { display: grid; gap: 9px; }
+    .leaderboard-row { display: grid; grid-template-columns: 42px 1fr auto; align-items: center; gap: 12px; padding: 13px; border: 1px solid #51416c; border-radius: 9px; background: #17131e; }
+    .leaderboard-rank { color: #ffd46b; font-weight: bold; text-align: center; font-size: 18px; }
+    .leaderboard-name { font-weight: bold; overflow-wrap: anywhere; }
+    .leaderboard-count { color: #ffd46b; font-weight: bold; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -113,6 +118,7 @@
     <div id="menuPanel" class="menu-panel">
       <button data-page="profile">👤 Il mio profilo</button>
       <button data-page="settings">⚙️ Impostazioni</button>
+      <button data-page="leaderboard">🏆 Classifica</button>
       <button data-page="unlock">🎴 Sblocca una carta</button>
       <button data-page="challenges">⚔️ Sfida gli amici</button>
       <button data-page="admin" id="adminMenuButton" class="hidden">🛠️ Amministrazione</button>
@@ -147,6 +153,13 @@
       <input id="nicknameInput" type="text" maxlength="20" placeholder="Es. CoasterFan99" autocomplete="nickname">
       <button id="saveNickname">Salva nickname</button>
     </div>
+  </section>
+
+  <section id="leaderboardPage" class="page">
+    <h2>🏆 Classifica giocatori</h2>
+    <p class="muted">La graduatoria si aggiorna in base al numero di carte raccolte da ogni giocatore.</p>
+    <div id="leaderboardList" class="leaderboard-list"><p class="muted">Caricamento classifica...</p></div>
+    <button id="refreshLeaderboard" class="secondary">Aggiorna classifica</button>
   </section>
 
   <section id="unlockPage" class="page">
@@ -199,10 +212,11 @@ async function refreshSession() {
 }
 
 function showPage(page) {
-  ["profile", "settings", "unlock", "challenges", "admin"].forEach(name => {
+  ["profile", "settings", "leaderboard", "unlock", "challenges", "admin"].forEach(name => {
     $(name + "Page").classList.toggle("active", name === page);
   });
   if (page === "admin") loadAdminStats();
+  if (page === "leaderboard") loadLeaderboard();
   $("menuPanel").classList.remove("open");
   $("menuToggle").setAttribute("aria-expanded", "false");
 }
@@ -227,7 +241,7 @@ function updateScreen() {
     showPage("profile");
     loadCollection();
   } else {
-    ["profilePage", "settingsPage", "unlockPage", "challengesPage", "adminPage"].forEach(id => $(id).classList.remove("active"));
+    ["profilePage", "settingsPage", "leaderboardPage", "unlockPage", "challengesPage", "adminPage"].forEach(id => $(id).classList.remove("active"));
     $("adminMenuButton").classList.add("hidden");
     $("menuPanel").classList.remove("open");
   }
@@ -295,6 +309,39 @@ $("redeem").onclick = async () => {
   message("Carta sbloccata! È stata aggiunta alla tua collezione.");
   await loadCollection();
 };
+
+async function loadLeaderboard() {
+  const list = $("leaderboardList");
+  list.innerHTML = '<p class="muted">Caricamento classifica...</p>';
+  const { data, error } = await db.rpc("get_leaderboard");
+  if (error) {
+    list.innerHTML = '<p class="muted">Classifica non ancora disponibile. È necessario completare la configurazione su Supabase.</p>';
+    message("Impossibile caricare la classifica: " + error.message);
+    return;
+  }
+  if (!data || data.length === 0) {
+    list.innerHTML = '<p class="muted">Non ci sono ancora giocatori con carte in collezione.</p>';
+    return;
+  }
+  list.innerHTML = "";
+  data.forEach((player, index) => {
+    const row = document.createElement("div");
+    row.className = "leaderboard-row";
+    const rank = document.createElement("span");
+    rank.className = "leaderboard-rank";
+    rank.textContent = "#" + (index + 1);
+    const name = document.createElement("span");
+    name.className = "leaderboard-name";
+    name.textContent = player.nickname;
+    const count = document.createElement("span");
+    count.className = "leaderboard-count";
+    count.textContent = Number(player.cards_count) + (Number(player.cards_count) === 1 ? " carta" : " carte");
+    row.append(rank, name, count);
+    list.append(row);
+  });
+}
+
+$("refreshLeaderboard").onclick = loadLeaderboard;
 
 async function loadAdminStats() {
   if (!currentUser || currentUser.email?.toLowerCase() !== "gabrieledec94@gmail.com") return;

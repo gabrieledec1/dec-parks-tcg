@@ -74,6 +74,20 @@
       margin-top: 12px;
     }
     #status { white-space: pre-wrap; color: #ffd46b; }
+
+    .topnav { position: sticky; top: 0; z-index: 20; background: #17131f; border-bottom: 1px solid #51416c; padding: 10px 16px; }
+    .menu-wrap { max-width: 900px; margin: auto; position: relative; }
+    .menu-button { width: auto; min-width: 150px; margin: 0; padding: 11px 16px; background: #51416c; }
+    .menu-panel { display: none; position: absolute; top: 48px; left: 0; right: 0; background: #242131; border: 1px solid #66577e; border-radius: 10px; padding: 8px; box-shadow: 0 12px 30px #0008; }
+    .menu-panel.open { display: block; }
+    .menu-panel button { text-align: left; margin: 3px 0; background: transparent; }
+    .menu-panel button:hover { background: #51416c; }
+    .page { display: none; }
+    .page.active { display: block; }
+    .profile-intro { color: #c3bdca; margin-top: -6px; }
+    .card-art { display: block; width: min(100%, 360px); height: auto; margin: 14px auto; border-radius: 12px; box-shadow: 0 8px 24px #0008; }
+    .card-missing { border: 1px dashed #b78a40; padding: 18px; border-radius: 10px; color: #c3bdca; }
+
     .hidden { display: none; }
     .muted { color: #c3bdca; }
   </style>
@@ -84,36 +98,45 @@
   <p>Colleziona le attrazioni. Sblocca le carte. Sfida gli altri fan.</p>
 </header>
 
+<nav id="topnav" class="topnav hidden">
+  <div class="menu-wrap">
+    <button id="menuToggle" class="menu-button secondary" aria-expanded="false">☰ Menu</button>
+    <div id="menuPanel" class="menu-panel">
+      <button data-page="profile">👤 Il mio profilo</button>
+      <button data-page="unlock">🎴 Sblocca una carta</button>
+      <button data-page="challenges">⚔️ Sfida gli amici</button>
+      <button id="logout" class="secondary">Esci</button>
+    </div>
+  </div>
+</nav>
+
 <main>
-  <section>
+  <section id="accountSection">
     <h2>Account</h2>
-    <input id="email" type="email" placeholder="La tua email">
-    <input id="password" type="password" placeholder="La tua password">
+    <input id="email" type="email" placeholder="La tua email" autocomplete="email">
+    <input id="password" type="password" placeholder="La tua password" autocomplete="current-password">
     <button id="register">Registrati</button>
     <button id="login" class="secondary">Accedi</button>
-    <button id="logout" class="secondary hidden">Esci</button>
     <p id="account" class="muted">Non hai ancora effettuato l'accesso.</p>
   </section>
 
-  <section id="game" class="hidden">
+  <section id="profilePage" class="page">
+    <h2>Il mio profilo</h2>
+    <p id="profileIntro" class="profile-intro"></p>
+    <h2>La mia collezione</h2>
+    <div id="cards">Caricamento...</div>
+  </section>
+
+  <section id="unlockPage" class="page">
     <h2>Sblocca una carta</h2>
     <p class="muted">Trova il codice segreto nei video di DeC Parks.</p>
     <input id="code" placeholder="Inserisci il codice segreto">
     <button id="redeem">Sblocca carta</button>
   </section>
 
-  <section id="collection" class="hidden">
-    <h2>La mia collezione</h2>
-    <div id="cards">Caricamento...</div>
-  </section>
-
-  <section>
-    <h2>Come funziona</h2>
-    <p>1. Registrati o accedi al tuo account.</p>
-    <p>2. Guarda i video di DeC Parks e trova i codici segreti.</p>
-    <p>3. Inserisci il codice per sbloccare la carta.</p>
-    <p>4. Raccogli le carte nella tua collezione.</p>
-    <p>5. Preparati a sfidare gli altri collezionisti!</p>
+  <section id="challengesPage" class="page">
+    <h2>Sfida gli amici</h2>
+    <p class="muted">La sezione delle sfide arriverà prossimamente.</p>
   </section>
 
   <p id="status"></p>
@@ -138,17 +161,38 @@ async function refreshSession() {
   updateScreen();
 }
 
+function showPage(page) {
+  ["profile", "unlock", "challenges"].forEach(name => {
+    $(name + "Page").classList.toggle("active", name === page);
+  });
+  $("menuPanel").classList.remove("open");
+  $("menuToggle").setAttribute("aria-expanded", "false");
+}
+
 function updateScreen() {
-  $("game").classList.toggle("hidden", !currentUser);
-  $("collection").classList.toggle("hidden", !currentUser);
-  $("logout").classList.toggle("hidden", !currentUser);
-  $("register").classList.toggle("hidden", !!currentUser);
-  $("login").classList.toggle("hidden", !!currentUser);
-  $("account").textContent = currentUser
+  const loggedIn = !!currentUser;
+  $("accountSection").classList.toggle("hidden", loggedIn);
+  $("topnav").classList.toggle("hidden", !loggedIn);
+  $("account").textContent = loggedIn
     ? "Accesso effettuato: " + currentUser.email
     : "Non hai ancora effettuato l'accesso.";
-  if (currentUser) loadCollection();
+  $("profileIntro").textContent = loggedIn ? "Benvenuto, " + currentUser.email : "";
+  if (loggedIn) {
+    showPage("profile");
+    loadCollection();
+  } else {
+    ["profilePage", "unlockPage", "challengesPage"].forEach(id => $(id).classList.remove("active"));
+    $("menuPanel").classList.remove("open");
+  }
 }
+
+$("menuToggle").onclick = () => {
+  const open = $("menuPanel").classList.toggle("open");
+  $("menuToggle").setAttribute("aria-expanded", String(open));
+};
+document.querySelectorAll("[data-page]").forEach(button => {
+  button.onclick = () => showPage(button.dataset.page);
+});
 
 $("register").onclick = async () => {
   const email = $("email").value.trim();
@@ -231,57 +275,18 @@ async function loadCollection() {
   cards.forEach(card => {
     const element = document.createElement("article");
     element.className = "card";
-
-    const title = document.createElement("h3");
-    title.textContent = card.name;
-
-    const park = document.createElement("p");
-    park.textContent = card.park;
-
-    element.append(title, park);
-
     if (card.image_url) {
       const img = document.createElement("img");
+      img.className = "card-art";
       img.src = card.image_url;
-      img.alt = card.name;
-      img.style.width = "100%";
-      img.style.height = "auto";
-      img.style.objectFit = "contain";
+      img.alt = "Carta " + card.name + " - " + card.park;
       element.append(img);
+    } else {
+      const missing = document.createElement("div");
+      missing.className = "card-missing";
+      missing.textContent = "La carta grafica di " + card.name + " non è ancora stata collegata.";
+      element.append(missing);
     }
-
-    const stats = document.createElement("div");
-    stats.className = "stats";
-
-    [
-      ["Divertimento", card.fun],
-      ["Intensità", card.intensity],
-      ["Immersione", card.immersion],
-      ["Originalità", card.originality],
-      ["Esperienza", card.experience]
-    ].forEach(([name, value]) => {
-      const item = document.createElement("div");
-      item.className = "stat";
-      item.textContent = name + ": " + value + "/10";
-      stats.append(item);
-    });
-
-    const score = document.createElement("div");
-    score.className = "score";
-    score.textContent = "PUNTEGGIO " + card.score;
-
-    element.append(stats, score);
-
-    if (card.youtube_url) {
-      const link = document.createElement("a");
-      link.href = card.youtube_url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = "Guarda il video";
-      link.style.color = "#ffd46b";
-      element.append(link);
-    }
-
     $("cards").append(element);
   });
 }

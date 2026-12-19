@@ -105,6 +105,7 @@
       <button data-page="profile">👤 Il mio profilo</button>
       <button data-page="unlock">🎴 Sblocca una carta</button>
       <button data-page="challenges">⚔️ Sfida gli amici</button>
+      <button data-page="admin" id="adminMenuButton" class="hidden">🛠️ Amministrazione</button>
       <button id="logout" class="secondary">Esci</button>
     </div>
   </div>
@@ -139,6 +140,16 @@
     <p class="muted">La sezione delle sfide arriverà prossimamente.</p>
   </section>
 
+  <section id="adminPage" class="page">
+    <h2>Amministrazione</h2>
+    <p class="muted">Area riservata all'amministratore di DeC Parks TCG.</p>
+    <div class="card">
+      <h3>Utenti registrati</h3>
+      <p id="registeredUsersCount" class="score">—</p>
+      <button id="refreshUsersCount">Aggiorna conteggio</button>
+    </div>
+  </section>
+
   <p id="status"></p>
 </main>
 
@@ -162,9 +173,10 @@ async function refreshSession() {
 }
 
 function showPage(page) {
-  ["profile", "unlock", "challenges"].forEach(name => {
+  ["profile", "unlock", "challenges", "admin"].forEach(name => {
     $(name + "Page").classList.toggle("active", name === page);
   });
+  if (page === "admin") loadAdminStats();
   $("menuPanel").classList.remove("open");
   $("menuToggle").setAttribute("aria-expanded", "false");
 }
@@ -177,11 +189,14 @@ function updateScreen() {
     ? "Accesso effettuato: " + currentUser.email
     : "Non hai ancora effettuato l'accesso.";
   $("profileIntro").textContent = loggedIn ? "Benvenuto, " + currentUser.email : "";
+  const isAdmin = loggedIn && currentUser.email?.toLowerCase() === "gabrieledec94@gmail.com";
+  $("adminMenuButton").classList.toggle("hidden", !isAdmin);
   if (loggedIn) {
     showPage("profile");
     loadCollection();
   } else {
-    ["profilePage", "unlockPage", "challengesPage"].forEach(id => $(id).classList.remove("active"));
+    ["profilePage", "unlockPage", "challengesPage", "adminPage"].forEach(id => $(id).classList.remove("active"));
+    $("adminMenuButton").classList.add("hidden");
     $("menuPanel").classList.remove("open");
   }
 }
@@ -236,6 +251,20 @@ $("redeem").onclick = async () => {
   message("Carta sbloccata! È stata aggiunta alla tua collezione.");
   await loadCollection();
 };
+
+async function loadAdminStats() {
+  if (!currentUser || currentUser.email?.toLowerCase() !== "gabrieledec94@gmail.com") return;
+  $("registeredUsersCount").textContent = "Caricamento...";
+  const { data, error } = await db.rpc("admin_user_count");
+  if (error) {
+    $("registeredUsersCount").textContent = "Non disponibile";
+    message("Conteggio non disponibile. Completa la configurazione amministratore su Supabase.");
+    return;
+  }
+  $("registeredUsersCount").textContent = Number(data).toLocaleString("it-IT");
+}
+
+$("refreshUsersCount").onclick = loadAdminStats;
 
 async function loadCollection() {
   if (!currentUser) return;

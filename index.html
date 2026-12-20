@@ -129,6 +129,8 @@
     .portfolio-rank { color: #ffd46b; font-weight: bold; text-align: center; }
     .portfolio-entry-details { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .portfolio-entry-image { width: 48px; height: 62px; object-fit: contain; border-radius: 5px; background: #0e0d13; }
+    .portfolio-card-zoom { width: auto; margin: 0; padding: 0; border: 0; background: transparent; cursor: zoom-in; line-height: 0; flex: 0 0 auto; }
+    .portfolio-card-zoom:focus-visible { outline: 2px solid #ffd46b; outline-offset: 3px; border-radius: 6px; }
     .portfolio-entry-name { font-weight: bold; overflow-wrap: anywhere; }
     .portfolio-entry-sub { color: #c3bdca; font-size: 12px; margin-top: 3px; }
     .portfolio-actions { display: flex; gap: 4px; }
@@ -628,11 +630,22 @@ function renderPortfolioLists() {
       const details = document.createElement("div");
       details.className = "portfolio-entry-details";
       if (entry.card.image_url) {
+        const zoomButton = document.createElement("button");
+        zoomButton.type = "button";
+        zoomButton.className = "portfolio-card-zoom";
+        zoomButton.title = "Ingrandisci carta";
+        zoomButton.setAttribute("aria-label", "Ingrandisci la carta " + (entry.card.name || ""));
         const image = document.createElement("img");
         image.src = entry.card.image_url;
         image.alt = entry.card.name || "Carta";
         image.className = "portfolio-entry-image";
-        details.append(image);
+        zoomButton.append(image);
+        zoomButton.onclick = () => openCardImage(
+          entry.card.image_url,
+          "Carta " + (entry.card.name || "") + " - " + (entry.card.park || ""),
+          entry.card.youtube_url
+        );
+        details.append(zoomButton);
       }
       const textWrap = document.createElement("div");
       const name = document.createElement("div");
@@ -646,24 +659,6 @@ function renderPortfolioLists() {
       tested.textContent = "✓ PROVATA";
       textWrap.append(name, park, tested);
       details.append(textWrap);
-      if (entry.card.image_url) {
-        details.style.cursor = "zoom-in";
-        details.title = "Clicca per ingrandire la carta";
-        details.setAttribute("role", "button");
-        details.setAttribute("tabindex", "0");
-        const showCard = () => openCardImage(
-          entry.card.image_url,
-          "Carta " + (entry.card.name || "") + " - " + (entry.card.park || ""),
-          entry.card.youtube_url
-        );
-        details.addEventListener("click", showCard);
-        details.addEventListener("keydown", event => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            showCard();
-          }
-        });
-      }
       const actions = document.createElement("div");
       actions.className = "portfolio-actions";
       const up = document.createElement("button");
@@ -679,28 +674,6 @@ function renderPortfolioLists() {
       remove.className = "secondary";
       remove.onclick = () => removePortfolioCard(entry.id);
       actions.append(up, down, remove);
-      if (entry.card.image_url) {
-        row.style.cursor = "zoom-in";
-        row.title = "Clicca per ingrandire la carta";
-        row.setAttribute("role", "button");
-        row.setAttribute("tabindex", "0");
-        const showPortfolioCard = () => openCardImage(
-          entry.card.image_url,
-          "Carta " + (entry.card.name || "") + " - " + (entry.card.park || ""),
-          entry.card.youtube_url
-        );
-        row.addEventListener("click", showPortfolioCard);
-        row.addEventListener("keydown", event => {
-          if (event.target !== row) return;
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            showPortfolioCard();
-          }
-        });
-        [up, down, remove].forEach(button => {
-          button.addEventListener("click", event => event.stopPropagation());
-        });
-      }
       row.append(rank, details, actions);
       section.append(row);
     });

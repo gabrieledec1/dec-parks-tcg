@@ -679,6 +679,28 @@ function renderPortfolioLists() {
       remove.className = "secondary";
       remove.onclick = () => removePortfolioCard(entry.id);
       actions.append(up, down, remove);
+      if (entry.card.image_url) {
+        row.style.cursor = "zoom-in";
+        row.title = "Clicca per ingrandire la carta";
+        row.setAttribute("role", "button");
+        row.setAttribute("tabindex", "0");
+        const showPortfolioCard = () => openCardImage(
+          entry.card.image_url,
+          "Carta " + (entry.card.name || "") + " - " + (entry.card.park || ""),
+          entry.card.youtube_url
+        );
+        row.addEventListener("click", showPortfolioCard);
+        row.addEventListener("keydown", event => {
+          if (event.target !== row) return;
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            showPortfolioCard();
+          }
+        });
+        [up, down, remove].forEach(button => {
+          button.addEventListener("click", event => event.stopPropagation());
+        });
+      }
       row.append(rank, details, actions);
       section.append(row);
     });

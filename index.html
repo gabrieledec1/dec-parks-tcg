@@ -591,12 +591,10 @@ function renderPortfolioLists() {
   stats.innerHTML = "";
   const coasterCount = portfolioEntries.filter(entry => entry.card.category === "coaster").length;
   const total = portfolioEntries.length;
-  const parkCount = new Set(portfolioEntries.map(entry => entry.card.park).filter(Boolean)).size;
   [
     { number: coasterCount, label: "🎢 Coaster Count" },
     ...PORTFOLIO_CATEGORIES.map(category => ({ number: portfolioEntries.filter(entry => entry.card.category === category.id).length, label: category.icon + " " + category.name })),
-    { number: total, label: "🎴 Attrazioni provate" },
-    { number: parkCount, label: "🌳 Parchi rappresentati" }
+    { number: total, label: "🎴 Attrazioni provate" }
   ].forEach(item => {
     const tile = document.createElement("div");
     tile.className = "portfolio-tile";
@@ -676,12 +674,12 @@ function renderPortfolioLists() {
   const parkSection = document.createElement("div");
   parkSection.className = "portfolio-category";
   const parkHeading = document.createElement("h3");
-  parkHeading.textContent = "🌳 Parchi presenti nel Portfolio (" + parks.length + ")";
+  parkHeading.textContent = "🌳 Parchi (" + parks.length + ")";
   parkSection.append(parkHeading);
   if (!parks.length) {
     const empty = document.createElement("p");
     empty.className = "muted";
-    empty.textContent = "Nessun parco ancora rappresentato.";
+    empty.textContent = "Nessun parco ancora presente.";
     parkSection.append(empty);
   } else {
     parks.forEach((park, index) => {
@@ -836,7 +834,6 @@ async function loadCollection() {
       img.src = card.image_url;
       img.alt = "Carta " + card.name + " - " + card.park;
       img.loading = "lazy";
-      img.onclick = () => openCardImage(card.image_url, img.alt, card.youtube_url);
       element.append(img);
     } else {
       const missing = document.createElement("div");
@@ -844,6 +841,9 @@ async function loadCollection() {
       missing.textContent = "Immagine non disponibile";
       element.append(missing);
     }
+
+    element.style.cursor = card.image_url ? "zoom-in" : "default";
+    if (card.image_url) element.onclick = () => openCardImage(card.image_url, "Carta " + card.name + " - " + card.park, card.youtube_url);
 
     const cardName = document.createElement("h3");
     cardName.className = "gallery-card-name";

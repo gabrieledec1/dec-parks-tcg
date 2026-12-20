@@ -117,6 +117,7 @@
     .portfolio-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 10px; margin: 14px 0 20px; }
     .portfolio-tile { background: linear-gradient(145deg,#292034,#17131e); border: 1px solid #51416c; border-radius: 10px; padding: 12px; text-align: center; }
     .portfolio-tile strong { display: block; color: #ffd46b; font-size: 25px; margin-bottom: 4px; }
+    .portfolio-tested-badge { display: inline-block; margin-top: 5px; padding: 4px 8px; border: 1px solid #6c9b73; border-radius: 20px; color: #a8e6b0; font-size: 10px; font-weight: bold; letter-spacing: .4px; }
     .portfolio-category { margin: 22px 0; }
     .portfolio-category h3 { color: #ffd46b; }
     .portfolio-picker { display: grid; grid-template-columns: repeat(auto-fill,minmax(130px,1fr)); gap: 10px; margin: 12px 0; }
@@ -188,13 +189,13 @@
 
   <section id="portfolioPage" class="page">
     <h2>🏆 Il mio Portfolio</h2>
-    <p class="muted">Scegli le carte della tua collezione che rappresentano le attrazioni che hai provato. Puoi creare classifiche personali e riordinare le carte come preferisci.</p>
+    <p class="muted">Seleziona le carte delle attrazioni che hai realmente provato. Il Portfolio è personale: le tue selezioni e le tue classifiche sono visibili e salvate solo nel tuo account.</p>
     <div id="portfolioStats" class="portfolio-stats"><p class="muted">Caricamento statistiche...</p></div>
     <div class="card">
-      <h3>Aggiungi carte dalla tua collezione</h3>
-      <p class="muted">Qui trovi solo le carte che già possiedi. Quando aggiungi una nuova carta alla collezione, potrai inserirla anche nel Portfolio.</p>
+      <h3>🎢 Seleziona le attrazioni provate</h3>
+      <p class="muted">Seleziona una o più carte che corrispondono ad attrazioni che hai davvero provato. Puoi aggiungere solo carte già presenti nella tua collezione.</p>
       <div id="portfolioAvailable" class="portfolio-available"><p class="muted">Caricamento carte...</p></div>
-      <button id="addPortfolioCards">Aggiungi le carte selezionate</button>
+      <button id="addPortfolioCards">Conferma attrazioni provate</button>
     </div>
     <div id="portfolioLists"><p class="muted">Le tue classifiche appariranno qui.</p></div>
     <button id="refreshPortfolio" class="secondary">Aggiorna portfolio</button>
@@ -553,7 +554,7 @@ function renderPortfolioAvailable(cards) {
     const empty = document.createElement("p");
     empty.className = "muted";
     empty.textContent = portfolioOwnedCards.length
-      ? "Hai già aggiunto al Portfolio tutte le carte della tua collezione."
+      ? "Hai già selezionato tutte le carte della tua collezione. Puoi rimuoverne una dal Portfolio se non l’hai realmente provata."
       : "La tua collezione è vuota. Prima devi ottenere una carta nel gioco.";
     container.append(empty);
     return;
@@ -593,7 +594,8 @@ function renderPortfolioLists() {
   const parkCount = new Set(portfolioEntries.map(entry => entry.card.park).filter(Boolean)).size;
   [
     { number: coasterCount, label: "🎢 Coaster Count" },
-    { number: total, label: "🎴 Carte nel Portfolio" },
+    ...PORTFOLIO_CATEGORIES.map(category => ({ number: portfolioEntries.filter(entry => entry.card.category === category.id).length, label: category.icon + " " + category.name })),
+    { number: total, label: "🎴 Attrazioni provate" },
     { number: parkCount, label: "🌳 Parchi rappresentati" }
   ].forEach(item => {
     const tile = document.createElement("div");
@@ -618,7 +620,7 @@ function renderPortfolioLists() {
     if (!group.length) {
       const empty = document.createElement("p");
       empty.className = "muted";
-      empty.textContent = "Nessuna carta in questa classifica.";
+      empty.textContent = "Nessuna attrazione provata in questa categoria.";
       section.append(empty);
     }
     group.forEach((entry, index) => {
@@ -643,7 +645,10 @@ function renderPortfolioLists() {
       const park = document.createElement("div");
       park.className = "portfolio-entry-sub";
       park.textContent = entry.card.park || "Parco non indicato";
-      textWrap.append(name, park);
+      const tested = document.createElement("span");
+      tested.className = "portfolio-tested-badge";
+      tested.textContent = "✓ PROVATA";
+      textWrap.append(name, park, tested);
       details.append(textWrap);
       const actions = document.createElement("div");
       actions.className = "portfolio-actions";

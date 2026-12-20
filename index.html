@@ -509,7 +509,7 @@ async function getOwnedCardsForPortfolio() {
   const ids = [...new Set((owned || []).map(item => item.card_id))];
   if (!ids.length) return [];
   const { data: cards, error } = await db.from("cards")
-    .select("id,name,park,image_url,category")
+    .select("id,name,park,image_url,youtube_url,category")
     .in("id", ids);
   if (error) throw error;
   return cards || [];

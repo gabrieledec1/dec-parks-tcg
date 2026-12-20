@@ -589,10 +589,8 @@ function renderPortfolioLists() {
   const stats = $("portfolioStats");
   const lists = $("portfolioLists");
   stats.innerHTML = "";
-  const coasterCount = portfolioEntries.filter(entry => entry.card.category === "coaster").length;
   const total = portfolioEntries.length;
   [
-    { number: coasterCount, label: "🎢 Coaster Count" },
     ...PORTFOLIO_CATEGORIES.map(category => ({ number: portfolioEntries.filter(entry => entry.card.category === category.id).length, label: category.icon + " " + category.name })),
     { number: total, label: "🎴 Attrazioni provate" }
   ].forEach(item => {
